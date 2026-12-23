@@ -6,6 +6,8 @@ public enum ProviderPreset {
     public static let openCodeGoBaseURL = "https://opencode.ai/zen/go/v1"
     public static let gemini = "gemini"
     public static let geminiBaseURL = "https://generativelanguage.googleapis.com/v1beta/openai"
+    public static let bionic = "bionic"
+    public static let bionicBaseURL = "http://127.0.0.1:1234/v1"
     public static let custom = "custom"
 
     public static func normalizedModelID(_ model: String, providerName: String) -> String {
@@ -15,12 +17,14 @@ public enum ProviderPreset {
 }
 
 extension CommandConfig {
-    /// An absent reasoning field is not "no thinking": OpenCode Go models and
-    /// GPT-5.x think by default, so map nil to "low" / "none" (Instant) there.
+    /// Absent is not "no thinking": GPT-5.x thinks by default, so nil becomes "none".
+    /// OpenCode Go models cannot stop thinking, so nil and "none" become "low".
     // ponytail: name-prefix heuristics; per-model table if the model zoo grows
     public func resolvedReasoning(providerName: String, model: String) -> String? {
+        if providerName == ProviderPreset.openCodeGo, reasoning == nil || reasoning == "none" {
+            return "low"
+        }
         if let reasoning { return reasoning }
-        if providerName == ProviderPreset.openCodeGo { return "low" }
         return model.hasPrefix("gpt-5") ? "none" : nil
     }
 }
@@ -33,9 +37,9 @@ extension ConfigStore {
         public var hotkey: String
         public var provider: String
         public var model: String
-        /// "" = no reasoning field sent; otherwise "low" / "medium" / "high".
+        /// "" = provider default; otherwise "none" / "low" / "medium" / "high".
         public var reasoning: String
-        /// Only written for the opencode-go / custom presets.
+        /// Only written for the opencode-go / bionic / custom presets.
         public var baseURL: String
         public var apiKey: String
         public var copyOnSelect: Bool
@@ -120,12 +124,12 @@ extension ConfigStore {
             config.providers[ProviderPreset.gemini] = ProviderConfig(
                 baseURL: ProviderPreset.geminiBaseURL,
                 apiKey: apiKey)
-        case ProviderPreset.custom:
+        case ProviderPreset.bionic, ProviderPreset.custom:
             let baseURL = draft.baseURL.trimmingCharacters(in: .whitespaces)
             guard !baseURL.isEmpty else {
-                throw ConfigError.validation("Custom endpoint needs a base URL (e.g. https://openrouter.ai/api/v1)")
+                throw ConfigError.validation("Provider \"\(draft.provider)\" needs a base URL")
             }
-            config.providers[ProviderPreset.custom] = ProviderConfig(
+            config.providers[draft.provider] = ProviderConfig(
                 baseURL: baseURL,
                 apiKey: apiKey)
         default:

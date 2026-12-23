@@ -8,7 +8,7 @@ public struct LLMRequest {
     /// Prepended as a system message; nil sends the user message alone, exactly
     /// as before, so endpoints that dislike a system role are unaffected.
     public var system: String?
-    /// "low" / "medium" / "high"; nil omits the field entirely — some
+    /// "none" / "low" / "medium" / "high"; nil omits the field entirely — some
     /// OpenAI-compatible endpoints reject it for non-reasoning models.
     public var reasoningEffort: String?
     public var stream: Bool
@@ -132,7 +132,19 @@ public enum LLMClient {
         return content
     }
 
-    public static func listModels(baseURL: String, apiKey: String?) async throws -> [String] {
+    public static func listModels(
+        baseURL: String, apiKey: String?, providerName: String
+    ) async throws -> [String] {
+        // Older servers lack the native endpoint, so any failure falls through.
+        if providerName == ProviderPreset.bionic, let url = bionicModelsURL(baseURL) {
+            var native = URLRequest(url: url)
+            applyAuth(&native, apiKey: apiKey)
+            if let (data, response) = try? await URLSession.shared.data(for: native),
+               (response as? HTTPURLResponse)?.statusCode == 200,
+               let models = try? parseBionicModels(data) {
+                return models
+            }
+        }
         struct Response: Decodable {
             struct Model: Decodable { let id: String }
             let data: [Model]
@@ -146,6 +158,26 @@ public enum LLMClient {
     }
 
     // MARK: - Internals
+
+    /// Bionic's /v1/models also lists deleted-but-loaded, speech and draft
+    /// models; its native list matches the Library the user sees.
+    static func bionicModelsURL(_ baseURL: String) -> URL? {
+        guard let url = endpoint(baseURL, path: "models"),
+              url.path.hasSuffix("/v1/models") else { return nil }
+        return URL(string: "/api/v1/models", relativeTo: url)?.absoluteURL
+    }
+
+    static func parseBionicModels(_ data: Data) throws -> [String] {
+        struct Response: Decodable {
+            struct Model: Decodable {
+                let type: String
+                let key: String
+            }
+            let models: [Model]
+        }
+        return try JSONDecoder().decode(Response.self, from: data).models
+            .filter { $0.type == "llm" }.map(\.key).sorted()
+    }
 
     private static func streamSSE(
         _ request: LLMRequest,

@@ -5,8 +5,9 @@ import SwiftUI
 /// Shared scratch recorder name: SettingsView resets it on disappear.
 let recorderName = KeyboardShortcuts.Name("settings.recorder.scratch")
 
-private func reasoningOptions(showNone: Bool) -> [(label: String, value: String)] {
-    (showNone ? [("None", "")] : []) + [("Low", "low"), ("Medium", "medium"), ("High", "high")]
+private func reasoningOptions(canDisable: Bool) -> [(label: String, value: String)] {
+    (canDisable ? [("Default", ""), ("Off", "none")] : [])
+        + [("Low", "low"), ("Medium", "medium"), ("High", "high")]
 }
 
 private struct InsetFieldChrome: ViewModifier {
@@ -154,6 +155,7 @@ struct CommandEditor: View {
         var names = Set((store.config?.providers.keys).map(Array.init) ?? [])
         names.insert(ProviderPreset.openCodeGo)
         names.insert(ProviderPreset.gemini)
+        names.insert(ProviderPreset.bionic)
         names.insert(ProviderPreset.custom)
         return names.sorted()
     }
@@ -161,6 +163,7 @@ struct CommandEditor: View {
     private var isPresetProvider: Bool {
         draft.provider == ProviderPreset.openCodeGo
             || draft.provider == ProviderPreset.gemini
+            || draft.provider == ProviderPreset.bionic
             || draft.provider == ProviderPreset.custom
     }
 
@@ -168,6 +171,7 @@ struct CommandEditor: View {
         switch name {
         case ProviderPreset.openCodeGo: return "OpenCode Go"
         case ProviderPreset.gemini: return "Google Gemini"
+        case ProviderPreset.bionic: return "Bionic"
         case ProviderPreset.custom: return "Custom Endpoint"
         default: return name
         }
@@ -214,12 +218,14 @@ struct CommandEditor: View {
                             .labelsHidden()
                             .fixedSize()
                         }
-                        if draft.provider == ProviderPreset.custom {
+                        if [ProviderPreset.bionic, ProviderPreset.custom].contains(draft.provider) {
                             RowDivider()
                             SettingRow(label: "Base URL") {
                                 VStack(alignment: .trailing, spacing: 5) {
                                     TextField("", text: $draft.baseURL,
-                                              prompt: Text("https://openrouter.ai/api/v1"))
+                                              prompt: Text(draft.provider == ProviderPreset.bionic
+                                                  ? ProviderPreset.bionicBaseURL
+                                                  : "https://openrouter.ai/api/v1"))
                                         .font(.system(size: 12, design: .monospaced))
                                         .focused($focus, equals: .baseURL)
                                         .insetField(focused: focus == .baseURL)
@@ -248,7 +254,7 @@ struct CommandEditor: View {
                                         state: connectionState,
                                         saved: hasStoredAPIKey && draft.apiKey.isEmpty,
                                         savedLabel: storedAPIKeyLabel,
-                                        onRetry: fetchModels,
+                                        onRetry: { fetchModels() },
                                         onRemove: { confirmRemoveAPIKey = true })
                                 }
                             }
@@ -294,7 +300,7 @@ struct CommandEditor: View {
                         SettingRow(label: "Reasoning") {
                             SegmentedPicker(
                                 options: reasoningOptions(
-                                    showNone: draft.provider != ProviderPreset.openCodeGo),
+                                    canDisable: draft.provider != ProviderPreset.openCodeGo),
                                 selection: $draft.reasoning)
                         }
                         RowDivider()
@@ -410,6 +416,13 @@ struct CommandEditor: View {
             Text("The provider and its commands will be kept.")
         }
         .onAppear(perform: loadDraft)
+        // Models get added or deleted in other apps while this window stays open.
+        .onReceive(NotificationCenter.default.publisher(
+            for: NSApplication.didBecomeActiveNotification)
+        ) { _ in
+            if !isEditingEndpoint { fetchModels(quiet: true) }
+            fetchFallbackModels()
+        }
         .onDisappear {
             modelFetchTask?.cancel()
             testTask?.cancel()
@@ -512,20 +525,21 @@ struct CommandEditor: View {
                 guard name != draft.fallbackProvider else { return }
                 draft.fallbackProvider = name
                 draft.fallbackModel = ""
+                fallbackModels = []
                 fetchFallbackModels()
             })
     }
 
     private func fetchFallbackModels() {
-        fallbackModels = []
         fallbackModelsError = nil
         guard let provider = store.config?.providers[draft.fallbackProvider] else { return }
         let requested = draft.fallbackProvider
         Task { @MainActor in
             do {
                 let fetched = try await LLMClient.listModels(
-                    baseURL: provider.baseURL, apiKey: provider.apiKey)
+                    baseURL: provider.baseURL, apiKey: provider.apiKey, providerName: requested)
                 guard draft.fallbackProvider == requested else { return }
+                fallbackModelsError = nil
                 fallbackModels = fetched.map {
                     ProviderPreset.normalizedModelID($0, providerName: requested)
                 }
@@ -589,7 +603,8 @@ struct CommandEditor: View {
             draft = store.draft(for: command)
         } else {
             draft = ConfigStore.CommandDraft(
-                provider: store.config?.defaultProvider ?? providerNames.first ?? "",
+                provider: store.config?.defaultProvider
+                    ?? configuredProviderNames.first ?? providerNames.first ?? "",
                 promptText: "You are a helpful assistant.\n\n{selection}\n")
         }
         KeyboardShortcuts.setShortcut(
@@ -634,14 +649,16 @@ struct CommandEditor: View {
                 draft.baseURL = ProviderPreset.openCodeGoBaseURL
             case ProviderPreset.gemini:
                 draft.baseURL = ProviderPreset.geminiBaseURL
+            case ProviderPreset.bionic:
+                draft.baseURL = ProviderPreset.bionicBaseURL
             default:
                 draft.baseURL = ""
             }
         }
         draft.apiKey = ""
         connectionState = .idle
-        // No "None" on OpenCode Go (its models all think by default).
-        if draft.provider == ProviderPreset.openCodeGo, draft.reasoning.isEmpty {
+        // No "Default" or "Off" on OpenCode Go (its models all think by default).
+        if draft.provider == ProviderPreset.openCodeGo, ["", "none"].contains(draft.reasoning) {
             draft.reasoning = "low"
         }
     }
@@ -670,28 +687,44 @@ struct CommandEditor: View {
         return nil
     }
 
-    private func fetchModels() {
+    /// A background refresh here would send the stored key to a half-typed URL,
+    /// or swap the model text field for a picker mid-word.
+    private var isEditingEndpoint: Bool {
+        if !draft.apiKey.isEmpty || focus == .model { return true }
+        guard let saved = store.config?.providers[draft.provider] else { return false }
+        return saved.baseURL != draft.baseURL
+    }
+
+    /// quiet keeps the current list on screen while a refresh is in flight.
+    private func fetchModels(quiet: Bool = false) {
         modelFetchTask?.cancel()
-        models = []
-        modelsError = nil
-        connectionState = .idle
+        if !quiet {
+            models = []
+            modelsError = nil
+            connectionState = .idle
+        }
         guard let (baseURL, apiKey) = resolvedEndpoint() else { return }
-        guard !baseURL.trimmingCharacters(in: .whitespaces).isEmpty else { return }
+        guard !baseURL.trimmingCharacters(in: .whitespaces).isEmpty else {
+            connectionState = .idle
+            return
+        }
         if [ProviderPreset.openCodeGo, ProviderPreset.gemini].contains(draft.provider),
            apiKey?.isEmpty != false {
             connectionState = .idle
             return
         }
         let requestedProvider = draft.provider
-        if isPresetProvider { connectionState = .checking }
+        if isPresetProvider, !quiet { connectionState = .checking }
         modelFetchTask = Task { @MainActor in
             do {
-                let fetched = try await LLMClient.listModels(baseURL: baseURL, apiKey: apiKey)
+                let fetched = try await LLMClient.listModels(
+                    baseURL: baseURL, apiKey: apiKey, providerName: requestedProvider)
                 guard !Task.isCancelled, draft.provider == requestedProvider else { return }
                 let normalized = fetched.map {
                     ProviderPreset.normalizedModelID($0, providerName: requestedProvider)
                 }
                 models = normalized
+                modelsError = nil
                 if isPresetProvider { connectionState = .connected }
                 if draft.model.isEmpty, let first = normalized.first {
                     draft.model = first

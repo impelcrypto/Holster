@@ -92,6 +92,9 @@ final class ConfigTests: XCTestCase {
         let explicit = CommandConfig(name: "X", prompt: "x.md", model: "m", reasoning: "high")
         XCTAssertEqual(
             explicit.resolvedReasoning(providerName: "cliproxy", model: "gpt-5.6-terra"), "high")
+        let off = CommandConfig(name: "X", prompt: "x.md", model: "m", reasoning: "none")
+        XCTAssertEqual(off.resolvedReasoning(providerName: "bionic", model: "m"), "none")
+        XCTAssertEqual(off.resolvedReasoning(providerName: "opencode-go", model: "m"), "low")
     }
 
     func testGeminiResourceModelNameIsNormalizedWhenConfigLoads() throws {

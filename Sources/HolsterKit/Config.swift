@@ -59,7 +59,7 @@ public struct CommandConfig: Codable, Equatable, Identifiable {
     public var prompt: String
     public var provider: String?
     public var model: String
-    /// Reasoning effort ("low" / "medium" / "high"); nil sends nothing.
+    /// Reasoning effort ("none" / "low" / "medium" / "high"); nil = provider default.
     public var reasoning: String?
     /// Selecting text in the result window copies it automatically.
     public var copyOnSelect: Bool?
@@ -185,9 +185,9 @@ extension Config {
                 throw ConfigError.validation(
                     "Command \"\(command.name)\" references unknown fallback_provider \"\(fallback)\"")
             }
-            if let effort = command.reasoning, !["low", "medium", "high"].contains(effort) {
+            if let effort = command.reasoning, !["none", "low", "medium", "high"].contains(effort) {
                 throw ConfigError.validation(
-                    "Command \"\(command.name)\": reasoning must be low, medium or high")
+                    "Command \"\(command.name)\": reasoning must be none, low, medium or high")
             }
             if let hotkey = command.hotkey, hotkey.isEmpty == false {
                 // Compare parsed shortcuts so "cmd+shift+g" and "shift+cmd+g"

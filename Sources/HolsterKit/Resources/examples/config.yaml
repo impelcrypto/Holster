@@ -15,6 +15,8 @@ providers:
   # gemini:                # Google Gemini API via its OpenAI-compatible endpoint
   #   base_url: https://generativelanguage.googleapis.com/v1beta/openai
   #   api_key: ""
+  # bionic:                # Bionic / LM Studio local server
+  #   base_url: http://127.0.0.1:1234/v1
   # custom:                # any OpenAI-compatible endpoint, e.g. OpenRouter
   #   base_url: https://openrouter.ai/api/v1
   #   api_key: ""
@@ -42,6 +44,6 @@ commands:
     prompt: grammar.md     # file under prompts/, {selection} gets replaced
     provider: cliproxy
     model: gpt-5.6-sol
-    # reasoning: medium    # low / medium / high; omit to send no reasoning field
+    # reasoning: medium    # none / low / medium / high; omitted = none on gpt-5*
     # fallback_provider: ollama   # used when the provider fails before any output
     # fallback_model: qwen3:8b    # omit to reuse the primary model

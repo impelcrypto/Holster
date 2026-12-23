@@ -128,6 +128,24 @@ final class ConfigWriterTests: XCTestCase {
             atPath: directory.appendingPathComponent("prompts/existing.md").path))
     }
 
+    func testBionicWithReasoningOffRoundTrips() throws {
+        var draft = ConfigStore.CommandDraft()
+        draft.name = "Local"
+        draft.provider = ProviderPreset.bionic
+        draft.baseURL = "http://127.0.0.1:4321/v1"
+        draft.model = "prism-ml/bonsai-27b"
+        draft.reasoning = "none"
+        try store.saveCommand(originalName: nil, draft: draft)
+
+        // The port is configurable in Bionic, so a save must keep an edited URL.
+        XCTAssertEqual(
+            store.config?.providers[ProviderPreset.bionic]?.baseURL, "http://127.0.0.1:4321/v1")
+        let command = try XCTUnwrap(store.command(named: "Local"))
+        XCTAssertEqual(command.provider, ProviderPreset.bionic)
+        XCTAssertEqual(command.reasoning, "none")
+        XCTAssertEqual(store.draft(for: command).reasoning, "none")
+    }
+
     func testRejectsInvalidReasoning() {
         var draft = ConfigStore.CommandDraft()
         draft.name = "X"

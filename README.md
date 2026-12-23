@@ -16,7 +16,7 @@ Select text in any app, press your hotkey, and the answer streams into a
 floating markdown window. Press ⌘↩ to copy it and close.
 
 Holster talks to any OpenAI-compatible endpoint, so the model behind a command
-can be a local Ollama, OpenAI, Google Gemini, OpenRouter, or a CLIProxyAPI
+can be a local Ollama or Bionic, OpenAI, Google Gemini, OpenRouter, or a CLIProxyAPI
 sitting in front of a ChatGPT or Claude subscription you already pay for.
 Prompts and commands are plain files under `~/.config/holster/`, so you can keep
 them in git. Built as a stable replacement for Raycast AI custom commands.
@@ -132,6 +132,23 @@ The free tier covers light use, with limits that reset per session and per week
 a local model instead: `ollama pull gemma4:12b` weighs about 7 GB and never
 leaves your Mac.
 
+### Bionic: local models from LM Studio
+
+[Bionic](https://lmstudio.ai) serves the models you downloaded in it on an
+OpenAI-compatible port, but only while its local server is running. Turn on
+**Local API server** in Bionic's settings, or start it from a terminal:
+
+```sh
+~/.lmstudio/bin/lms server start    # listens on http://127.0.0.1:1234
+```
+
+In Settings, set Provider to `Bionic` and pick a model. The API key can stay
+empty unless you turned on authentication in Bionic. If your server uses another
+port, change Base URL to match.
+
+Local models that think first can take a long time to answer. Set Reasoning to
+`Off` to skip the thinking on models that allow it.
+
 ### CLIProxyAPI: your ChatGPT or Claude subscription, no API key
 
 [CLIProxyAPI](https://github.com/router-for-me/CLIProxyAPI) signs in to a
@@ -182,6 +199,8 @@ providers:                 # any OpenAI-compatible endpoints
   gemini:                  # Google Gemini API
     base_url: https://generativelanguage.googleapis.com/v1beta/openai
     api_key: ""
+  bionic:                  # Bionic / LM Studio local server
+    base_url: http://127.0.0.1:1234/v1
   custom:                  # e.g. OpenRouter; editable from Settings
     base_url: https://openrouter.ai/api/v1
     api_key: ""
@@ -199,9 +218,10 @@ commands:
     prompt: grammar.md     # file under prompts/, {selection} gets replaced
     provider: cliproxy
     model: gpt-5.6-sol
-    reasoning: medium      # low / medium / high; omit to send no reasoning field
-                           # (on opencode-go an omitted value falls back to low:
-                           #  its models think by default, so "none" never helps)
+    reasoning: medium      # none (Off in Settings) / low / medium / high; omit for
+                           # the provider default. gpt-5* models default to none.
+                           # opencode-go models always think, so there an omitted
+                           # value or none is sent as low
     copy_on_select: true   # selecting text in the result window copies it
     fallback_provider: ollama   # used when the provider fails before any output
     fallback_model: qwen3:8b    # omit to reuse the primary model

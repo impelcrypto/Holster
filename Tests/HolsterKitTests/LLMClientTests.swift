@@ -61,4 +61,24 @@ final class LLMClientTests: XCTestCase {
         XCTAssertEqual(events, [])
         XCTAssertNotNil(thrown)
     }
+
+    func testBionicListsOnlyLibraryLLMs() throws {
+        let json = """
+        {"models":[
+          {"type":"llm","key":"qwen/qwen4-35b-a3b","display_name":"Qwen4"},
+          {"type":"embedding","key":"text-embedding-nomic","params_string":null},
+          {"type":"llm","key":"google/gemma-4-12b"}
+        ]}
+        """
+        XCTAssertEqual(
+            try LLMClient.parseBionicModels(Data(json.utf8)),
+            ["google/gemma-4-12b", "qwen/qwen4-35b-a3b"])
+    }
+
+    func testBionicNativeURLKeepsHostAndPort() {
+        XCTAssertEqual(
+            LLMClient.bionicModelsURL("http://127.0.0.1:4321/v1/")?.absoluteString,
+            "http://127.0.0.1:4321/api/v1/models")
+        XCTAssertNil(LLMClient.bionicModelsURL("http://127.0.0.1:4321/other"))
+    }
 }
