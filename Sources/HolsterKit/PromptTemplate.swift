@@ -10,4 +10,14 @@ public enum PromptTemplate {
         }
         return result
     }
+
+    /// The fixed text before the first placeholder, and the rest. nil when
+    /// there is no placeholder or nothing but whitespace in front of it.
+    static func split(_ template: String) -> (fixed: String, rest: String)? {
+        guard let start = ["{selection}", "{clipboard}"]
+            .compactMap({ template.range(of: $0)?.lowerBound }).min() else { return nil }
+        let fixed = String(template[..<start])
+        guard !fixed.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
+        return (fixed, String(template[start...]))
+    }
 }

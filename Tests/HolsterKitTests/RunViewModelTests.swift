@@ -7,11 +7,12 @@ final class RunViewModelTests: XCTestCase {
         RunViewModel(command: CommandConfig(name: "Test", prompt: "t.md", model: "m"))
     }
 
-    func testAppendCoalescesRendersUntilFlush() async throws {
+    func testFirstChunkShowsAtOnceAndLaterOnesCoalesce() async throws {
         let model = makeModel()
         model.append("Hello ")
+        XCTAssertEqual(model.markdown, "Hello ")
         model.append("world")
-        XCTAssertEqual(model.markdown, "")
+        XCTAssertEqual(model.markdown, "Hello ")
         try await Task.sleep(for: .milliseconds(200))
         XCTAssertEqual(model.markdown, "Hello world")
     }

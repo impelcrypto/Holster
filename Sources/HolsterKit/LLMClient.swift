@@ -33,6 +33,17 @@ public struct LLMRequest {
         self.stream = stream
         self.timeout = timeout
     }
+
+    /// Bionic's engine can only resume its cache at a message boundary for some
+    /// models (Gemma), so the fixed part of the prompt gets its own message.
+    mutating func splitForCache(
+        providerName: String, template: String, selection: String, clipboard: String?
+    ) {
+        guard providerName == ProviderPreset.bionic,
+              let parts = PromptTemplate.split(template) else { return }
+        system = parts.fixed
+        prompt = PromptTemplate.render(parts.rest, selection: selection, clipboard: clipboard)
+    }
 }
 
 public enum LLMError: LocalizedError {

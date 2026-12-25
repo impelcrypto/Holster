@@ -17,7 +17,7 @@ public enum ProviderPreset {
 }
 
 extension CommandConfig {
-    /// Absent is not "no thinking": GPT-5.x thinks by default, so nil becomes "none".
+    /// GPT-5.x and Bionic models think when the field is absent, so nil becomes "none".
     /// OpenCode Go models cannot stop thinking, so nil and "none" become "low".
     // ponytail: name-prefix heuristics; per-model table if the model zoo grows
     public func resolvedReasoning(providerName: String, model: String) -> String? {
@@ -25,7 +25,7 @@ extension CommandConfig {
             return "low"
         }
         if let reasoning { return reasoning }
-        return model.hasPrefix("gpt-5") ? "none" : nil
+        return providerName == ProviderPreset.bionic || model.hasPrefix("gpt-5") ? "none" : nil
     }
 }
 

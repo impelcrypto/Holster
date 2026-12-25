@@ -813,9 +813,12 @@ struct CommandEditor: View {
             name: "test", prompt: "test", model: model,
             reasoning: draft.reasoning.isEmpty ? nil : draft.reasoning)
             .resolvedReasoning(providerName: draft.provider, model: model)
-        let request = LLMRequest(
+        var request = LLMRequest(
             baseURL: baseURL, apiKey: apiKey, model: model, prompt: prompt,
             reasoningEffort: reasoning)
+        request.splitForCache(
+            providerName: draft.provider, template: draft.promptText,
+            selection: sample, clipboard: nil)
         testRunning = true
         testTask = Task { @MainActor in
             defer { testRunning = false }

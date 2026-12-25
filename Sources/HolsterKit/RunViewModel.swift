@@ -112,10 +112,14 @@ public final class RunViewModel: ObservableObject {
     }
 
     /// The markdown is re-parsed whole on every update, so deltas are
-    /// coalesced to ~10 renders/second.
+    /// coalesced to ~10 renders/second. The first one shows without the wait.
     public func append(_ chunk: String) {
         if isReasoning { isReasoning = false }
         accumulated += chunk
+        if markdown.isEmpty {
+            markdown = accumulated
+            return
+        }
         guard !flushScheduled else { return }
         flushScheduled = true
         Task { [weak self] in

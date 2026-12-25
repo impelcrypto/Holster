@@ -16,6 +16,7 @@ final class AppState {
     func start() {
         store.onReload = { [weak self] config in
             self?.hotkeys.apply(config: config)
+            self?.runner.prewarm()
         }
         hotkeys.onTrigger = { [weak self] command in
             self?.runner.run(command)

@@ -9,6 +9,8 @@ public final class CommandRunner {
     private let speaker: Speaker
     private lazy var panel = ResultPanel()
     private var currentTask: Task<Void, Never>?
+    private var prewarmTask: Task<Void, Never>?
+    private var prewarmModel: String?
     private weak var currentViewModel: RunViewModel?
 
     public init(store: ConfigStore, speaker: Speaker) {
@@ -20,8 +22,37 @@ public final class CommandRunner {
         start(command, selection: nil)
     }
 
+    /// Loads the Bionic model and caches the fixed part of each prompt, so the
+    /// first hotkey press is as fast as later ones. Failures are silent.
+    func prewarm() {
+        prewarmTask?.cancel()
+        guard let config = store.config else { return }
+        let bionic = config.commands.filter {
+            (try? config.resolveProvider(for: $0).name) == ProviderPreset.bionic
+        }
+        prewarmModel = bionic.first?.model
+        // ponytail: first model only; several local models at once could fill memory
+        let requests = bionic.filter { $0.model == prewarmModel }.flatMap { command in
+            // The engine keeps the shared part only once a second, different
+            // text has followed it, hence two requests.
+            [".", "a"].compactMap { text -> LLMRequest? in
+                guard let template = try? store.promptText(for: command) else { return nil }
+                return try? config.makeRequests(
+                    for: command, template: template, selection: text, clipboard: nil).primary
+            }
+        }
+        prewarmTask = Task {
+            for request in requests where !Task.isCancelled {
+                // The first event means the prompt is processed; stop there.
+                do { for try await _ in LLMClient.stream(request) { break } } catch {}
+            }
+        }
+    }
+
     private func start(_ command: CommandConfig, selection: String?) {
         currentTask?.cancel()
+        // Leftover prewarm requests could make Bionic swap this run's model out.
+        if command.model != prewarmModel { prewarmTask?.cancel() }
         // A superseded run's selector would otherwise land later, overwrite the
         // clipboard, and close the panel this run is about to present.
         currentViewModel?.cancelSmartCopy()
@@ -90,7 +121,8 @@ public final class CommandRunner {
             let clipboard = NSPasteboard.general.string(forType: .string)
             let prompt = PromptTemplate.render(template, selection: selection, clipboard: clipboard)
             viewModel.renderedPrompt = prompt
-            let requests = try config.makeRequests(for: command, prompt: prompt)
+            let requests = try config.makeRequests(
+                for: command, template: template, selection: selection, clipboard: clipboard)
             let fallback = config.resolveFallback(for: command)
 
             for try await event in LLMClient.streamWithFallback(

@@ -102,29 +102,12 @@ enum CLIMode {
 
         do {
             let template = try store.promptText(for: command)
-            let (providerName, provider) = try config.resolveProvider(for: command)
-            let clipboard = NSPasteboard.general.string(forType: .string)
-            let prompt = PromptTemplate.render(template, selection: input, clipboard: clipboard)
-            let request = LLMRequest(
-                baseURL: provider.baseURL,
-                apiKey: provider.apiKey,
-                model: command.model,
-                prompt: prompt,
-                reasoningEffort: command.resolvedReasoning(
-                    providerName: providerName, model: command.model),
-                stream: !noStream)
+            let requests = try config.makeRequests(
+                for: command, template: template, selection: input,
+                clipboard: NSPasteboard.general.string(forType: .string), stream: !noStream)
             let fallback = config.resolveFallback(for: command)
-            let fallbackRequest = fallback.map {
-                LLMRequest(
-                    baseURL: $0.provider.baseURL,
-                    apiKey: $0.provider.apiKey,
-                    model: $0.model,
-                    prompt: prompt,
-                    reasoningEffort: command.resolvedReasoning(
-                        providerName: $0.name, model: $0.model),
-                    stream: !noStream)
-            }
-            for try await event in LLMClient.streamWithFallback(request, fallback: fallbackRequest) {
+            for try await event in LLMClient.streamWithFallback(
+                requests.primary, fallback: requests.fallback) {
                 switch event {
                 case .content(let chunk):
                     fputs(chunk, stdout)

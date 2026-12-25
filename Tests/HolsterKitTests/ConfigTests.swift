@@ -2,6 +2,42 @@ import XCTest
 @testable import HolsterKit
 
 final class ConfigTests: XCTestCase {
+    /// Only Bionic gets the fixed text as a system message; the other provider
+    /// must keep seeing one user message, whichever of the two is the fallback.
+    func testOnlyBionicRequestsSplitTheFixedPrompt() throws {
+        let config = Config(
+            providers: [
+                "bionic": ProviderConfig(baseURL: "http://127.0.0.1:1234/v1"),
+                "cliproxy": ProviderConfig(baseURL: "http://127.0.0.1:8317/v1"),
+            ],
+            commands: [])
+        func requests(_ primary: String, _ fallback: String, _ template: String) throws
+            -> (primary: LLMRequest, fallback: LLMRequest?) {
+            try config.makeRequests(
+                for: CommandConfig(
+                    name: "X", prompt: "x.md", provider: primary, model: "m",
+                    fallbackProvider: fallback),
+                template: template, selection: "hi", clipboard: "clip")
+        }
+        let template = "Fix:\n{selection}\n{clipboard}"
+        let local = try requests("bionic", "cliproxy", template)
+        XCTAssertEqual(local.primary.system, "Fix:\n")
+        XCTAssertEqual(local.primary.prompt, "hi\nclip")
+        XCTAssertNil(local.fallback?.system)
+        XCTAssertEqual(local.fallback?.prompt, "Fix:\nhi\nclip")
+
+        let remote = try requests("cliproxy", "bionic", template)
+        XCTAssertNil(remote.primary.system)
+        XCTAssertEqual(remote.fallback?.system, "Fix:\n")
+
+        // Clipboard text changes per run, so it must not end up in the fixed part.
+        XCTAssertEqual(
+            try requests("bionic", "cliproxy", "A {clipboard} B {selection}").primary.system, "A ")
+        XCTAssertNil(try requests("bionic", "cliproxy", " {selection} fix").primary.system)
+        XCTAssertEqual(
+            try requests("bionic", "cliproxy", "No placeholder").primary.prompt, "No placeholder")
+    }
+
     private let validYAML = """
     providers:
       cliproxy:
@@ -87,11 +123,13 @@ final class ConfigTests: XCTestCase {
         let command = CommandConfig(name: "X", prompt: "x.md", model: "m")
         XCTAssertEqual(command.resolvedReasoning(providerName: "opencode-go", model: "m"), "low")
         XCTAssertNil(command.resolvedReasoning(providerName: "cliproxy", model: "m"))
+        XCTAssertEqual(command.resolvedReasoning(providerName: "bionic", model: "m"), "none")
         XCTAssertEqual(
             command.resolvedReasoning(providerName: "cliproxy", model: "gpt-5.6-terra"), "none")
         let explicit = CommandConfig(name: "X", prompt: "x.md", model: "m", reasoning: "high")
         XCTAssertEqual(
             explicit.resolvedReasoning(providerName: "cliproxy", model: "gpt-5.6-terra"), "high")
+        XCTAssertEqual(explicit.resolvedReasoning(providerName: "bionic", model: "m"), "high")
         let off = CommandConfig(name: "X", prompt: "x.md", model: "m", reasoning: "none")
         XCTAssertEqual(off.resolvedReasoning(providerName: "bionic", model: "m"), "none")
         XCTAssertEqual(off.resolvedReasoning(providerName: "opencode-go", model: "m"), "low")

@@ -262,6 +262,29 @@ extension Config {
         return (primary, fallback)
     }
 
+    /// The requests for running a command's own prompt template.
+    func makeRequests(
+        for command: CommandConfig,
+        template: String,
+        selection: String,
+        clipboard: String?,
+        stream: Bool = true
+    ) throws -> (primary: LLMRequest, fallback: LLMRequest?) {
+        var requests = try makeRequests(
+            for: command,
+            prompt: PromptTemplate.render(template, selection: selection, clipboard: clipboard),
+            stream: stream)
+        requests.primary.splitForCache(
+            providerName: try resolveProvider(for: command).name,
+            template: template, selection: selection, clipboard: clipboard)
+        if let name = command.fallbackProvider {
+            requests.fallback?.splitForCache(
+                providerName: name,
+                template: template, selection: selection, clipboard: clipboard)
+        }
+        return requests
+    }
+
     private static func describe(_ error: DecodingError) -> String {
         switch error {
         case .keyNotFound(let key, let context):

@@ -146,8 +146,15 @@ In Settings, set Provider to `Bionic` and pick a model. The API key can stay
 empty unless you turned on authentication in Bionic. If your server uses another
 port, change Base URL to match.
 
-Local models that think first can take a long time to answer. Set Reasoning to
-`Off` to skip the thinking on models that allow it.
+Local models that think first can take a long time to answer, so Reasoning
+defaults to off on Bionic, for models that allow it. Pick `Low`, `Medium` or
+`High` to turn it back on.
+
+Holster loads the model and caches your prompts when it starts and when you edit
+them, so the first run does not wait for that. If Bionic's server was not running
+yet, pick **Reload Config** from the menu once it is. Only the text before `{selection}`
+is cached, so put `{selection}` at the end of the prompt. If your commands use
+several Bionic models, only the first one is loaded ahead of time.
 
 ### CLIProxyAPI: your ChatGPT or Claude subscription, no API key
 
@@ -219,7 +226,8 @@ commands:
     provider: cliproxy
     model: gpt-5.6-sol
     reasoning: medium      # none (Off in Settings) / low / medium / high; omit for
-                           # the provider default. gpt-5* models default to none.
+                           # the provider default. gpt-5* models and bionic default
+                           # to none.
                            # opencode-go models always think, so there an omitted
                            # value or none is sent as low
     copy_on_select: true   # selecting text in the result window copies it
