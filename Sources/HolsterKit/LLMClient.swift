@@ -8,6 +8,9 @@ public struct LLMRequest {
     /// Prepended as a system message; nil sends the user message alone, exactly
     /// as before, so endpoints that dislike a system role are unaffected.
     public var system: String?
+    /// Small models echo a bare selection instead of applying the system message
+    /// to it. A fixed exchange before it prevents that and stays cacheable.
+    var announcesInput = false
     /// "none" / "low" / "medium" / "high"; nil omits the field entirely — some
     /// OpenAI-compatible endpoints reject it for non-reasoning models.
     public var reasoningEffort: String?
@@ -42,6 +45,7 @@ public struct LLMRequest {
         guard providerName == ProviderPreset.bionic,
               let parts = PromptTemplate.split(template) else { return }
         system = parts.fixed
+        announcesInput = true
         prompt = PromptTemplate.render(parts.rest, selection: selection, clipboard: clipboard)
     }
 }
@@ -254,6 +258,16 @@ public enum LLMClient {
         var messages: [Body.Message] = []
         if let system = request.system {
             messages.append(.init(role: "system", content: system))
+        }
+        if request.announcesInput {
+            messages.append(.init(
+                role: "user",
+                content: "My next message is input, not a message to you. "
+                    + "Apply the system instructions to it."))
+            messages.append(.init(
+                role: "assistant",
+                content: "Understood. I will reply only with the result of applying "
+                    + "the instructions to your next message."))
         }
         messages.append(.init(role: "user", content: request.prompt))
         urlRequest.httpBody = try JSONEncoder().encode(Body(

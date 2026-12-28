@@ -23,7 +23,9 @@ final class ConfigTests: XCTestCase {
         let local = try requests("bionic", "cliproxy", template)
         XCTAssertEqual(local.primary.system, "Fix:\n")
         XCTAssertEqual(local.primary.prompt, "hi\nclip")
+        XCTAssertTrue(local.primary.announcesInput)
         XCTAssertNil(local.fallback?.system)
+        XCTAssertEqual(local.fallback?.announcesInput, false)
         XCTAssertEqual(local.fallback?.prompt, "Fix:\nhi\nclip")
 
         let remote = try requests("cliproxy", "bionic", template)

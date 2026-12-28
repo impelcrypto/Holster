@@ -38,6 +38,12 @@ final class LLMClientTests: XCTestCase {
             ["role": "system", "content": "you select line ranges"],
             ["role": "user", "content": "hello"],
         ])
+
+        // The selection must stay last and untouched, after the fixed exchange.
+        withSystem.announcesInput = true
+        let announced = try messages(withSystem)
+        XCTAssertEqual(announced.map { $0["role"] }, ["system", "user", "assistant", "user"])
+        XCTAssertEqual(announced.last?["content"], "hello")
     }
 
     func testTimeoutIsCarriedOntoTheURLRequest() throws {
