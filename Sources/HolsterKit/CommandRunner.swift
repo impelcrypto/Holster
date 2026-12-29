@@ -59,7 +59,13 @@ public final class CommandRunner {
         currentViewModel?.cancelSmartCopy()
         speaker.stop()
 
-        let viewModel = RunViewModel(command: command)
+        let providerName: String?
+        if let config = store.config, let resolved = try? config.resolveProvider(for: command) {
+            providerName = resolved.name
+        } else {
+            providerName = command.provider
+        }
+        let viewModel = RunViewModel(command: command, providerName: providerName)
         currentViewModel = viewModel
         viewModel.onCopied = { [weak self] in self?.panel.close() }
         viewModel.onSpeak = { [weak self] text in

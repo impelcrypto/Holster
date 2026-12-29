@@ -152,6 +152,21 @@ final class RunViewModelTests: XCTestCase {
         XCTAssertEqual(model.toast, "Copied selection")
     }
 
+    func testAppleModelBadgeUsesOnDeviceModelName() {
+        let command = CommandConfig(
+            name: "Test", prompt: "t.md", provider: ProviderPreset.apple,
+            model: ProviderPreset.appleModel)
+        let model = RunViewModel(command: command)
+        let status = AppleFoundationModels.status()
+        if status.isAvailable {
+            XCTAssertEqual(model.modelName, "\(status.modelName) (system)")
+        } else {
+            XCTAssertEqual(model.modelName, "system")
+        }
+        model.noteFallback(providerName: ProviderPreset.bionic, model: "google/gemma-4-12b-qat")
+        XCTAssertEqual(model.modelName, "google/gemma-4-12b-qat")
+    }
+
     func testCopyOnSelectOffDoesNotTouchThePasteboard() async throws {
         let model = makeModel()
         var copied: String?

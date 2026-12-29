@@ -127,6 +127,15 @@ enum AppleFoundationModels {
         return String(current.dropFirst(previous.count))
     }
 
+    /// The result panel shows the readable on-device model name instead of "system".
+    static func modelDisplayName(model: String, providerName: String?) -> String {
+        guard providerName == ProviderPreset.apple, model == ProviderPreset.appleModel else {
+            return model
+        }
+        let name = status().modelName
+        return name.isEmpty ? model : "\(name) (\(model))"
+    }
+
     private static func validateModel(_ request: LLMRequest) throws {
         guard request.model.trimmingCharacters(in: .whitespaces).lowercased()
             == ProviderPreset.appleModel else {

@@ -59,9 +59,10 @@ public final class RunViewModel: ObservableObject {
         }
     }
 
-    public init(command: CommandConfig) {
+    public init(command: CommandConfig, providerName: String? = nil) {
         commandName = command.name
-        modelName = command.model
+        modelName = AppleFoundationModels.modelDisplayName(
+            model: command.model, providerName: providerName ?? command.provider)
         copyOnSelect = command.wantsCopyOnSelect
     }
 
@@ -74,7 +75,7 @@ public final class RunViewModel: ObservableObject {
     }
 
     public func noteFallback(providerName: String, model: String) {
-        modelName = model
+        modelName = AppleFoundationModels.modelDisplayName(model: model, providerName: providerName)
         isReasoning = false
         flashToast("Provider failed — using \(providerName)")
     }
