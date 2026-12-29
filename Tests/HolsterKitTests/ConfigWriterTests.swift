@@ -307,6 +307,30 @@ final class ConfigWriterTests: XCTestCase {
         XCTAssertEqual(promptMode.uint16Value, 0o600)
     }
 
+    func testBionicCacheOffRoundTrips() throws {
+        var draft = ConfigStore.CommandDraft()
+        draft.name = "No Cache"
+        draft.provider = ProviderPreset.bionic
+        draft.baseURL = ProviderPreset.bionicBaseURL
+        draft.model = "prism-ml/bonsai-27b"
+        draft.cache = false
+        draft.promptText = "{selection}"
+        try store.saveCommand(originalName: nil, draft: draft)
+
+        let command = try XCTUnwrap(store.command(named: "No Cache"))
+        XCTAssertEqual(command.cache, false)
+        XCTAssertFalse(command.wantsCache)
+        XCTAssertFalse(store.draft(for: command).cache)
+        let yaml = try String(contentsOf: store.configFile, encoding: .utf8)
+        XCTAssertTrue(yaml.contains("cache: false"))
+
+        var enabled = store.draft(for: command)
+        enabled.cache = true
+        try store.saveCommand(originalName: "No Cache", draft: enabled)
+        let rewritten = try String(contentsOf: store.configFile, encoding: .utf8)
+        XCTAssertFalse(rewritten.contains("cache:"))
+    }
+
     func testApplePresetGetsCanonicalBaseURLAndDropsReasoning() throws {
         var draft = ConfigStore.CommandDraft()
         draft.name = "Apple Grammar"

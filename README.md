@@ -153,10 +153,13 @@ defaults to off on Bionic, for models that allow it. Pick `Low`, `Medium` or
 `High` to turn it back on.
 
 Holster loads the model and caches your prompts when it starts and when you edit
-them, so the first run does not wait for that. If Bionic's server was not running
-yet, pick **Reload Config** from the menu once it is. Only the text before `{selection}`
-is cached, so put `{selection}` at the end of the prompt. If your commands use
-several Bionic models, only the first one is loaded ahead of time.
+them, so the first run does not wait for that. Turn off **Prompt Cache** in a
+command's editor to skip the startup load and prompt-cache split for that
+command. Bionic's own idle timeout still decides when a loaded model leaves
+memory. If Bionic's server was not running yet, pick **Reload Config** from the
+menu once it is. Only the text before `{selection}` is cached, so put
+`{selection}` at the end of the prompt. If your commands use several Bionic
+models, only the first one with Prompt Cache on is loaded ahead of time.
 
 ### Apple Foundation Models: built into macOS
 
@@ -250,6 +253,7 @@ commands:
                            # opencode-go models always think, so there an omitted
                            # value or none is sent as low
     copy_on_select: true   # selecting text in the result window copies it
+    cache: false           # Bionic only: skip startup preload and prompt cache
     fallback_provider: ollama   # used when the provider fails before any output
     fallback_model: qwen3:8b    # omit to reuse the primary model
 ```

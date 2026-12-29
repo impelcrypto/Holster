@@ -47,5 +47,6 @@ commands:
     provider: cliproxy
     model: gpt-5.6-sol
     # reasoning: medium    # none / low / medium / high; omitted = none on gpt-5* and bionic
+    # cache: false         # Bionic only: skip startup preload and prompt cache
     # fallback_provider: ollama   # used when the provider fails before any output
     # fallback_model: qwen3:8b    # omit to reuse the primary model

@@ -63,15 +63,18 @@ public struct CommandConfig: Codable, Equatable, Identifiable {
     public var reasoning: String?
     /// Selecting text in the result window copies it automatically.
     public var copyOnSelect: Bool?
+    /// Bionic prompt cache and model preload; nil = on.
+    public var cache: Bool?
     /// Used when the primary provider fails before any content arrives.
     public var fallbackProvider: String?
     public var fallbackModel: String?
 
     public var id: String { name }
     public var wantsCopyOnSelect: Bool { copyOnSelect ?? false }
+    public var wantsCache: Bool { cache ?? true }
 
     enum CodingKeys: String, CodingKey {
-        case name, hotkey, prompt, provider, model, reasoning
+        case name, hotkey, prompt, provider, model, reasoning, cache
         case copyOnSelect = "copy_on_select"
         case fallbackProvider = "fallback_provider"
         case fallbackModel = "fallback_model"
@@ -86,7 +89,8 @@ public struct CommandConfig: Codable, Equatable, Identifiable {
         reasoning: String? = nil,
         copyOnSelect: Bool? = nil,
         fallbackProvider: String? = nil,
-        fallbackModel: String? = nil
+        fallbackModel: String? = nil,
+        cache: Bool? = nil
     ) {
         self.name = name
         self.hotkey = hotkey
@@ -97,6 +101,7 @@ public struct CommandConfig: Codable, Equatable, Identifiable {
         self.copyOnSelect = copyOnSelect
         self.fallbackProvider = fallbackProvider
         self.fallbackModel = fallbackModel
+        self.cache = cache
     }
 }
 
@@ -276,13 +281,15 @@ extension Config {
             for: command,
             prompt: PromptTemplate.render(template, selection: selection, clipboard: clipboard),
             stream: stream)
-        requests.primary.splitForCache(
-            providerName: try resolveProvider(for: command).name,
-            template: template, selection: selection, clipboard: clipboard)
-        if let name = command.fallbackProvider {
-            requests.fallback?.splitForCache(
-                providerName: name,
+        if command.wantsCache {
+            requests.primary.splitForCache(
+                providerName: try resolveProvider(for: command).name,
                 template: template, selection: selection, clipboard: clipboard)
+            if let name = command.fallbackProvider {
+                requests.fallback?.splitForCache(
+                    providerName: name,
+                    template: template, selection: selection, clipboard: clipboard)
+            }
         }
         return requests
     }

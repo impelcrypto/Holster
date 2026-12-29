@@ -58,6 +58,24 @@ final class ConfigTests: XCTestCase {
         XCTAssertNil(request.reasoningEffort)
     }
 
+    func testBionicCacheOffKeepsSingleMessage() throws {
+        let config = Config(
+            providers: [
+                ProviderPreset.bionic: ProviderConfig(baseURL: ProviderPreset.bionicBaseURL),
+            ],
+            commands: [])
+        let command = CommandConfig(
+            name: "X", prompt: "x.md", provider: ProviderPreset.bionic, model: "m",
+            cache: false)
+        XCTAssertFalse(command.wantsCache)
+        XCTAssertTrue(CommandConfig(name: "Y", prompt: "y.md", model: "m").wantsCache)
+        let request = try config.makeRequests(
+            for: command, template: "Fix:\n{selection}", selection: "hi", clipboard: nil).primary
+        XCTAssertNil(request.system)
+        XCTAssertEqual(request.prompt, "Fix:\nhi")
+        XCTAssertFalse(request.announcesInput)
+    }
+
     private let validYAML = """
     providers:
       cliproxy:

@@ -52,6 +52,8 @@ extension ConfigStore {
         /// "" = no fallback; the model only applies when a provider is set.
         public var fallbackProvider: String
         public var fallbackModel: String
+        /// Bionic preload and prompt cache; on unless turned off.
+        public var cache: Bool
 
         public init(
             name: String = "",
@@ -65,7 +67,8 @@ extension ConfigStore {
             promptFile: String = "",
             promptText: String = "",
             fallbackProvider: String = "",
-            fallbackModel: String = ""
+            fallbackModel: String = "",
+            cache: Bool = true
         ) {
             self.name = name
             self.hotkey = hotkey
@@ -79,6 +82,7 @@ extension ConfigStore {
             self.promptText = promptText
             self.fallbackProvider = fallbackProvider
             self.fallbackModel = fallbackModel
+            self.cache = cache
         }
     }
 
@@ -97,7 +101,8 @@ extension ConfigStore {
             promptFile: command.prompt,
             promptText: (try? promptText(for: command)) ?? "",
             fallbackProvider: command.fallbackProvider ?? "",
-            fallbackModel: command.fallbackModel ?? "")
+            fallbackModel: command.fallbackModel ?? "",
+            cache: command.wantsCache)
     }
 
     /// Saves a draft as command `originalName` (nil = new command), writing
@@ -161,7 +166,8 @@ extension ConfigStore {
             fallbackModel: hasFallback && !draft.fallbackModel.isEmpty
                 ? ProviderPreset.normalizedModelID(
                     draft.fallbackModel, providerName: draft.fallbackProvider)
-                : nil)
+                : nil,
+            cache: draft.provider == ProviderPreset.bionic && !draft.cache ? false : nil)
 
         if let originalName, let index = config.commands.firstIndex(where: { $0.name == originalName }) {
             config.commands[index] = command

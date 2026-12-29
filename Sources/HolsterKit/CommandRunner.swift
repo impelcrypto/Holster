@@ -22,13 +22,14 @@ public final class CommandRunner {
         start(command, selection: nil)
     }
 
-    /// Loads the Bionic model and caches the fixed part of each prompt, so the
-    /// first hotkey press is as fast as later ones. Failures are silent.
+    /// Loads the Bionic model and caches the fixed part of each prompt for
+    /// commands with Prompt Cache on, so the first hotkey press is as fast as later ones.
     func prewarm() {
         prewarmTask?.cancel()
         guard let config = store.config else { return }
         let bionic = config.commands.filter {
-            (try? config.resolveProvider(for: $0).name) == ProviderPreset.bionic
+            $0.wantsCache
+                && (try? config.resolveProvider(for: $0).name) == ProviderPreset.bionic
         }
         prewarmModel = bionic.first?.model
         // ponytail: first model only; several local models at once could fill memory

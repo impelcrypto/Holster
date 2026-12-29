@@ -366,6 +366,16 @@ struct CommandEditor: View {
                                     selection: $draft.reasoning)
                             }
                         }
+                        if draft.provider == ProviderPreset.bionic {
+                            RowDivider()
+                            SettingRow(label: "Prompt Cache") {
+                                Toggle("", isOn: $draft.cache)
+                                    .labelsHidden()
+                                    .toggleStyle(.switch)
+                                    .controlSize(.small)
+                                    .help("Preload the model at launch and reuse the fixed prompt between runs")
+                            }
+                        }
                         RowDivider()
                         SettingRow(label: "Auto-copy selected text in result window") {
                             Toggle("", isOn: $draft.copyOnSelect)
@@ -931,9 +941,11 @@ struct CommandEditor: View {
             baseURL: baseURL, apiKey: apiKey, model: model,
             providerName: draft.provider, prompt: prompt,
             reasoningEffort: reasoning)
-        request.splitForCache(
-            providerName: draft.provider, template: draft.promptText,
-            selection: sample, clipboard: nil)
+        if draft.cache {
+            request.splitForCache(
+                providerName: draft.provider, template: draft.promptText,
+                selection: sample, clipboard: nil)
+        }
         testRunning = true
         testTask = Task { @MainActor in
             defer { testRunning = false }
