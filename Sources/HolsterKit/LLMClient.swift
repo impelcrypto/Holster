@@ -4,6 +4,8 @@ public struct LLMRequest {
     public var baseURL: String
     public var apiKey: String?
     public var model: String
+    /// Provider name from config; nil for hand-built test requests.
+    public var providerName: String?
     public var prompt: String
     /// Prepended as a system message; nil sends the user message alone, exactly
     /// as before, so endpoints that dislike a system role are unaffected.
@@ -21,6 +23,7 @@ public struct LLMRequest {
         baseURL: String,
         apiKey: String? = nil,
         model: String,
+        providerName: String? = nil,
         prompt: String,
         system: String? = nil,
         reasoningEffort: String? = nil,
@@ -30,11 +33,16 @@ public struct LLMRequest {
         self.baseURL = baseURL
         self.apiKey = apiKey
         self.model = model
+        self.providerName = providerName
         self.prompt = prompt
         self.system = system
         self.reasoningEffort = reasoningEffort
         self.stream = stream
         self.timeout = timeout
+    }
+
+    var isAppleFoundationModel: Bool {
+        providerName == ProviderPreset.apple || baseURL == ProviderPreset.appleBaseURL
     }
 
     /// Bionic's engine can only resume its cache at a message boundary for some
@@ -84,7 +92,13 @@ public enum LLMClient {
         AsyncThrowingStream { continuation in
             let task = Task {
                 do {
-                    if request.stream {
+                    if request.isAppleFoundationModel {
+                        if request.stream {
+                            try await AppleFoundationModels.stream(request, into: continuation)
+                        } else {
+                            continuation.yield(.content(try await completeOnce(request)))
+                        }
+                    } else if request.stream {
                         try await streamSSE(request, into: continuation)
                     } else {
                         continuation.yield(.content(try await completeOnce(request)))
@@ -130,6 +144,9 @@ public enum LLMClient {
     }
 
     public static func completeOnce(_ request: LLMRequest) async throws -> String {
+        if request.isAppleFoundationModel {
+            return try await AppleFoundationModels.complete(request)
+        }
         struct Response: Decodable {
             struct Choice: Decodable {
                 struct Message: Decodable { let content: String? }
@@ -150,6 +167,9 @@ public enum LLMClient {
     public static func listModels(
         baseURL: String, apiKey: String?, providerName: String
     ) async throws -> [String] {
+        if providerName == ProviderPreset.apple {
+            return [ProviderPreset.appleModel]
+        }
         // Older servers lack the native endpoint, so any failure falls through.
         if providerName == ProviderPreset.bionic, let url = bionicModelsURL(baseURL) {
             var native = URLRequest(url: url)

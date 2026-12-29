@@ -139,6 +139,7 @@ struct CommandEditor: View {
     @State private var advancedExpanded = false
     @State private var fallbackModels: [String] = []
     @State private var fallbackModelsError: String?
+    @State private var appleStatus: AppleFoundationModels.Status?
     @State private var connectionState: CredentialConnectionState = .idle
     @State private var modelFetchTask: Task<Void, Never>?
     @State private var hotkeyWarning: String?
@@ -156,6 +157,7 @@ struct CommandEditor: View {
         names.insert(ProviderPreset.openCodeGo)
         names.insert(ProviderPreset.gemini)
         names.insert(ProviderPreset.bionic)
+        names.insert(ProviderPreset.apple)
         names.insert(ProviderPreset.custom)
         return names.sorted()
     }
@@ -164,7 +166,12 @@ struct CommandEditor: View {
         draft.provider == ProviderPreset.openCodeGo
             || draft.provider == ProviderPreset.gemini
             || draft.provider == ProviderPreset.bionic
+            || draft.provider == ProviderPreset.apple
             || draft.provider == ProviderPreset.custom
+    }
+
+    private var showsAPIKeyField: Bool {
+        isPresetProvider && draft.provider != ProviderPreset.apple
     }
 
     private func providerLabel(_ name: String) -> String {
@@ -172,9 +179,35 @@ struct CommandEditor: View {
         case ProviderPreset.openCodeGo: return "OpenCode Go"
         case ProviderPreset.gemini: return "Google Gemini"
         case ProviderPreset.bionic: return "Bionic"
+        case ProviderPreset.apple: return "Apple Foundation Models"
         case ProviderPreset.custom: return "Custom Endpoint"
         default: return name
         }
+    }
+
+    private func modelLabel(_ model: String, provider: String) -> String {
+        guard provider == ProviderPreset.apple, model == ProviderPreset.appleModel else {
+            return model
+        }
+        let name = AppleFoundationModels.status().modelName
+        return name.isEmpty ? "system (on-device)" : "\(name) (system)"
+    }
+
+    private var appleModelLabel: String {
+        guard let appleStatus, !appleStatus.modelName.isEmpty else {
+            return "system (on-device)"
+        }
+        return "\(appleStatus.modelName) (system)"
+    }
+
+    private var appleParameterSummary: String? {
+        guard let appleStatus, let parameters = appleStatus.parameters else { return nil }
+        var detail: [String] = []
+        if let context = appleStatus.contextSize, context > 0 {
+            detail.append("\(context.formatted())-token context")
+        }
+        detail.append("macOS default sampling")
+        return "\(parameters)\n\(detail.joined(separator: " · "))"
     }
 
     var body: some View {
@@ -207,7 +240,11 @@ struct CommandEditor: View {
                         }
                     }
                 }
-                section("Provider & Model") {
+                section(
+                    "Provider & Model",
+                    note: draft.provider == ProviderPreset.apple
+                        ? "macOS chooses the on-device model" : nil
+                ) {
                     SettingsCard {
                         SettingRow(label: "Provider") {
                             Picker("", selection: providerBinding) {
@@ -239,7 +276,7 @@ struct CommandEditor: View {
                                 }
                             }
                         }
-                        if isPresetProvider {
+                        if showsAPIKeyField {
                             RowDivider()
                             SettingRow(label: "API Key") {
                                 VStack(alignment: .leading, spacing: 7) {
@@ -261,7 +298,11 @@ struct CommandEditor: View {
                         }
                         RowDivider()
                         SettingRow(label: "Model") {
-                            if models.isEmpty {
+                            if draft.provider == ProviderPreset.apple {
+                                Text(appleModelLabel)
+                                    .font(.system(size: 12.5, weight: .medium))
+                                    .foregroundStyle(.primary)
+                            } else if models.isEmpty {
                                 // Proxies without /v1/models would otherwise
                                 // leave the picker empty and the form unusable.
                                 TextField("", text: $draft.model, prompt: Text("model-id"))
@@ -272,12 +313,32 @@ struct CommandEditor: View {
                             } else {
                                 Picker("", selection: $draft.model) {
                                     if !models.contains(draft.model), !draft.model.isEmpty {
-                                        Text(draft.model).tag(draft.model)
+                                        Text(modelLabel(draft.model, provider: draft.provider))
+                                            .tag(draft.model)
                                     }
-                                    ForEach(models, id: \.self) { Text($0).tag($0) }
+                                    ForEach(models, id: \.self) {
+                                        Text(modelLabel($0, provider: draft.provider)).tag($0)
+                                    }
                                 }
                                 .labelsHidden()
                                 .fixedSize()
+                            }
+                        }
+                        if draft.provider == ProviderPreset.apple {
+                            if let appleParameterSummary {
+                                RowDivider()
+                                SettingRow(label: "Parameters") {
+                                    Text(appleParameterSummary)
+                                        .font(.system(size: 11.5))
+                                        .foregroundStyle(.secondary)
+                                        .multilineTextAlignment(.trailing)
+                                        .lineLimit(2)
+                                        .frame(maxWidth: 320, alignment: .trailing)
+                                }
+                            }
+                            RowDivider()
+                            SettingRow(label: "Status") {
+                                appleStatusView
                             }
                         }
                         if let modelsError, !isPresetProvider {
@@ -296,12 +357,14 @@ struct CommandEditor: View {
                             .padding(.horizontal, 14)
                             .padding(.bottom, 10)
                         }
-                        RowDivider()
-                        SettingRow(label: "Reasoning") {
-                            SegmentedPicker(
-                                options: reasoningOptions(
-                                    canDisable: draft.provider != ProviderPreset.openCodeGo),
-                                selection: $draft.reasoning)
+                        if draft.provider != ProviderPreset.apple {
+                            RowDivider()
+                            SettingRow(label: "Reasoning") {
+                                SegmentedPicker(
+                                    options: reasoningOptions(
+                                        canDisable: draft.provider != ProviderPreset.openCodeGo),
+                                    selection: $draft.reasoning)
+                            }
                         }
                         RowDivider()
                         SettingRow(label: "Auto-copy selected text in result window") {
@@ -474,9 +537,14 @@ struct CommandEditor: View {
                                 Text("Same as primary").tag("")
                                 if !fallbackModels.contains(draft.fallbackModel),
                                    !draft.fallbackModel.isEmpty {
-                                    Text(draft.fallbackModel).tag(draft.fallbackModel)
+                                    Text(modelLabel(
+                                        draft.fallbackModel, provider: draft.fallbackProvider))
+                                        .tag(draft.fallbackModel)
                                 }
-                                ForEach(fallbackModels, id: \.self) { Text($0).tag($0) }
+                                ForEach(fallbackModels, id: \.self) {
+                                    Text(modelLabel($0, provider: draft.fallbackProvider))
+                                        .tag($0)
+                                }
                             }
                             .labelsHidden()
                             .fixedSize()
@@ -500,6 +568,29 @@ struct CommandEditor: View {
                     }
                 }
             }
+        }
+    }
+
+    @ViewBuilder private var appleStatusView: some View {
+        if let appleStatus {
+            HStack(spacing: 7) {
+                Image(systemName: appleStatus.isAvailable
+                    ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
+                    .font(.system(size: 11))
+                    .foregroundStyle(appleStatus.isAvailable ? .green : .orange)
+                Text(appleStatus.message)
+                    .font(.system(size: 11.5))
+                    .foregroundStyle(appleStatus.isAvailable ? Color.secondary : Color.orange)
+                    .lineLimit(2)
+                    .multilineTextAlignment(.trailing)
+                if !appleStatus.isAvailable {
+                    Button("Retry") { fetchModels() }
+                        .buttonStyle(GhostButtonStyle())
+                }
+            }
+            .frame(maxWidth: 280, alignment: .trailing)
+        } else {
+            ProgressView().controlSize(.small)
         }
     }
 
@@ -633,6 +724,7 @@ struct CommandEditor: View {
                 // Reasoning must not carry over either: "low" left behind by
                 // OpenCode Go turns THINKING ON for Ollama's hybrid models.
                 draft.reasoning = name == ProviderPreset.openCodeGo ? "low" : ""
+                appleStatus = nil
                 syncProviderFields()
                 fetchModels()
             })
@@ -651,6 +743,8 @@ struct CommandEditor: View {
                 draft.baseURL = ProviderPreset.geminiBaseURL
             case ProviderPreset.bionic:
                 draft.baseURL = ProviderPreset.bionicBaseURL
+            case ProviderPreset.apple:
+                draft.baseURL = ProviderPreset.appleBaseURL
             default:
                 draft.baseURL = ""
             }
@@ -660,6 +754,9 @@ struct CommandEditor: View {
         // No "Default" or "Off" on OpenCode Go (its models all think by default).
         if draft.provider == ProviderPreset.openCodeGo, ["", "none"].contains(draft.reasoning) {
             draft.reasoning = "low"
+        }
+        if draft.provider == ProviderPreset.apple {
+            draft.reasoning = ""
         }
     }
 
@@ -673,8 +770,13 @@ struct CommandEditor: View {
                 baseURL = ProviderPreset.openCodeGoBaseURL
             case ProviderPreset.gemini:
                 baseURL = ProviderPreset.geminiBaseURL
+            case ProviderPreset.apple:
+                baseURL = ProviderPreset.appleBaseURL
             default:
                 baseURL = draft.baseURL
+            }
+            if draft.provider == ProviderPreset.apple {
+                return (baseURL, nil)
             }
             let apiKey = draft.apiKey.isEmpty
                 ? store.config?.providers[draft.provider]?.apiKey
@@ -703,6 +805,18 @@ struct CommandEditor: View {
             modelsError = nil
             connectionState = .idle
         }
+        if draft.provider == ProviderPreset.apple {
+            let status = AppleFoundationModels.status()
+            appleStatus = status
+            models = [ProviderPreset.appleModel]
+            modelsError = nil
+            connectionState = status.isAvailable ? .connected : .failed(status.message)
+            if draft.model != ProviderPreset.appleModel {
+                draft.model = ProviderPreset.appleModel
+            }
+            return
+        }
+        appleStatus = nil
         guard let (baseURL, apiKey) = resolvedEndpoint() else { return }
         guard !baseURL.trimmingCharacters(in: .whitespaces).isEmpty else {
             connectionState = .idle
@@ -814,7 +928,8 @@ struct CommandEditor: View {
             reasoning: draft.reasoning.isEmpty ? nil : draft.reasoning)
             .resolvedReasoning(providerName: draft.provider, model: model)
         var request = LLMRequest(
-            baseURL: baseURL, apiKey: apiKey, model: model, prompt: prompt,
+            baseURL: baseURL, apiKey: apiKey, model: model,
+            providerName: draft.provider, prompt: prompt,
             reasoningEffort: reasoning)
         request.splitForCache(
             providerName: draft.provider, template: draft.promptText,

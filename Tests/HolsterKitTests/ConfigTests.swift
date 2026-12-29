@@ -40,6 +40,24 @@ final class ConfigTests: XCTestCase {
             try requests("bionic", "cliproxy", "No placeholder").primary.prompt, "No placeholder")
     }
 
+    func testAppleRequestsMarkProviderAndDoNotSplitPrompt() throws {
+        let config = Config(
+            providers: [
+                ProviderPreset.apple: ProviderConfig(baseURL: ProviderPreset.appleBaseURL),
+            ],
+            commands: [])
+        let request = try config.makeRequests(
+            for: CommandConfig(
+                name: "Grammar", prompt: "grammar.md", provider: ProviderPreset.apple,
+                model: ProviderPreset.appleModel, reasoning: "high"),
+            template: "Fix:\n{selection}", selection: "hi", clipboard: nil).primary
+        XCTAssertTrue(request.isAppleFoundationModel)
+        XCTAssertEqual(request.providerName, ProviderPreset.apple)
+        XCTAssertNil(request.system)
+        XCTAssertEqual(request.prompt, "Fix:\nhi")
+        XCTAssertNil(request.reasoningEffort)
+    }
+
     private let validYAML = """
     providers:
       cliproxy:
@@ -131,6 +149,7 @@ final class ConfigTests: XCTestCase {
         let explicit = CommandConfig(name: "X", prompt: "x.md", model: "m", reasoning: "high")
         XCTAssertEqual(
             explicit.resolvedReasoning(providerName: "cliproxy", model: "gpt-5.6-terra"), "high")
+        XCTAssertNil(explicit.resolvedReasoning(providerName: ProviderPreset.apple, model: "system"))
         XCTAssertEqual(explicit.resolvedReasoning(providerName: "bionic", model: "m"), "high")
         let off = CommandConfig(name: "X", prompt: "x.md", model: "m", reasoning: "none")
         XCTAssertEqual(off.resolvedReasoning(providerName: "bionic", model: "m"), "none")

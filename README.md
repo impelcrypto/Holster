@@ -17,9 +17,10 @@ floating markdown window. Press ⌘↩ to copy it and close.
 
 Holster talks to any OpenAI-compatible endpoint, so the model behind a command
 can be a local Ollama or Bionic, OpenAI, Google Gemini, OpenRouter, or a CLIProxyAPI
-sitting in front of a ChatGPT or Claude subscription you already pay for.
-Prompts and commands are plain files under `~/.config/holster/`, so you can keep
-them in git. Built as a stable replacement for Raycast AI custom commands.
+sitting in front of a ChatGPT or Claude subscription you already pay for. On
+macOS 26 or later it can also use the on-device Apple Foundation Model without an
+endpoint or API key. Prompts and commands are plain files under
+`~/.config/holster/`, so you can keep them in git. Built as a stable replacement for Raycast AI custom commands.
 
 <div align="center">
 
@@ -107,8 +108,9 @@ saves you a trip to System Settings each time.
 
 ## AI providers
 
-Holster needs one OpenAI-compatible endpoint behind your commands. Pick the one
-that matches what you already have.
+Holster needs one provider behind your commands: an OpenAI-compatible endpoint
+or the built-in Apple Foundation Model. Pick the one that matches what you
+already have.
 
 ### Ollama: free, and the quickest to get running
 
@@ -156,6 +158,21 @@ yet, pick **Reload Config** from the menu once it is. Only the text before `{sel
 is cached, so put `{selection}` at the end of the prompt. If your commands use
 several Bionic models, only the first one is loaded ahead of time.
 
+### Apple Foundation Models: built into macOS
+
+On macOS 26 or later with Apple Intelligence, pick `Apple Foundation Models` as
+the provider and `system` as the model. Holster calls the on-device model
+directly, so there is no API key, download, or local server to manage. Settings
+shows the on-device model macOS chose for your Mac, its parameters and context
+size (on macOS 27, AFM 3 Core Advanced is used on M3 or later with 12 GB of
+memory, AFM 3 Core otherwise), and explains when Apple Intelligence is
+unavailable.
+
+This uses the on-device model only. Prompt and response share the context
+window: 8,192 tokens on current Apple silicon, and 4,096 on M1. Private Cloud
+Compute is not included because it needs an Apple entitlement Holster does not
+ship with.
+
 ### CLIProxyAPI: your ChatGPT or Claude subscription, no API key
 
 [CLIProxyAPI](https://github.com/router-for-me/CLIProxyAPI) signs in to a
@@ -194,7 +211,7 @@ re-serializes `config.yaml`, which drops your YAML comments.
 
 ```yaml
 # config.yaml
-providers:                 # any OpenAI-compatible endpoints
+providers:                 # OpenAI-compatible endpoints, or Apple on-device
   cliproxy:
     base_url: http://127.0.0.1:8317/v1
     api_key: ""            # only for CLI/dev; the app uses macOS Keychain
@@ -208,6 +225,8 @@ providers:                 # any OpenAI-compatible endpoints
     api_key: ""
   bionic:                  # Bionic / LM Studio local server
     base_url: http://127.0.0.1:1234/v1
+  apple:                   # Apple Foundation Models, on-device (model: system)
+    base_url: apple://on-device
   custom:                  # e.g. OpenRouter; editable from Settings
     base_url: https://openrouter.ai/api/v1
     api_key: ""

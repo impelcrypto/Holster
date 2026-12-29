@@ -241,6 +241,7 @@ extension Config {
             baseURL: provider.baseURL,
             apiKey: provider.apiKey,
             model: command.model,
+            providerName: providerName,
             prompt: prompt,
             system: system,
             reasoningEffort: command.resolvedReasoning(
@@ -252,6 +253,7 @@ extension Config {
                 baseURL: $0.provider.baseURL,
                 apiKey: $0.provider.apiKey,
                 model: $0.model,
+                providerName: $0.name,
                 prompt: prompt,
                 system: system,
                 reasoningEffort: command.resolvedReasoning(

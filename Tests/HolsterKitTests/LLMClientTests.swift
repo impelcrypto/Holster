@@ -87,4 +87,45 @@ final class LLMClientTests: XCTestCase {
             "http://127.0.0.1:4321/api/v1/models")
         XCTAssertNil(LLMClient.bionicModelsURL("http://127.0.0.1:4321/other"))
     }
+
+    func testAppleRequestDetection() {
+        XCTAssertTrue(
+            LLMRequest(
+                baseURL: ProviderPreset.appleBaseURL, model: "system", prompt: "p"
+            ).isAppleFoundationModel)
+        XCTAssertTrue(
+            LLMRequest(
+                baseURL: "https://example.com/v1", model: "system",
+                providerName: ProviderPreset.apple, prompt: "p"
+            ).isAppleFoundationModel)
+        XCTAssertFalse(
+            LLMRequest(baseURL: "https://example.com/v1", model: "system", prompt: "p")
+                .isAppleFoundationModel)
+    }
+
+    func testAppleListsOnlySystemModel() async throws {
+        let models = try await LLMClient.listModels(
+            baseURL: ProviderPreset.appleBaseURL, apiKey: nil,
+            providerName: ProviderPreset.apple)
+        XCTAssertEqual(models, ["system"])
+    }
+
+    func testAppleRejectsNonSystemModel() async {
+        let request = LLMRequest(
+            baseURL: ProviderPreset.appleBaseURL, model: "pcc", prompt: "p")
+        do {
+            _ = try await LLMClient.completeOnce(request)
+            XCTFail("Expected unsupported model error")
+        } catch {
+            XCTAssertTrue(error.localizedDescription.contains("only the on-device model"))
+        }
+    }
+
+    func testAppleDeltaTracksCumulativeSnapshots() {
+        XCTAssertEqual(AppleFoundationModels.delta(previous: "", current: "It"), "It")
+        XCTAssertEqual(
+            AppleFoundationModels.delta(previous: "It", current: "It *seems*"), " *seems*")
+        XCTAssertNil(AppleFoundationModels.delta(previous: "It", current: "It"))
+        XCTAssertNil(AppleFoundationModels.delta(previous: "It *seems*", current: "It"))
+    }
 }

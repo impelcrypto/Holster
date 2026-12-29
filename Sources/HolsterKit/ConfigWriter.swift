@@ -8,6 +8,9 @@ public enum ProviderPreset {
     public static let geminiBaseURL = "https://generativelanguage.googleapis.com/v1beta/openai"
     public static let bionic = "bionic"
     public static let bionicBaseURL = "http://127.0.0.1:1234/v1"
+    public static let apple = "apple"
+    public static let appleBaseURL = "apple://on-device"
+    public static let appleModel = "system"
     public static let custom = "custom"
 
     public static func normalizedModelID(_ model: String, providerName: String) -> String {
@@ -21,6 +24,7 @@ extension CommandConfig {
     /// OpenCode Go models cannot stop thinking, so nil and "none" become "low".
     // ponytail: name-prefix heuristics; per-model table if the model zoo grows
     public func resolvedReasoning(providerName: String, model: String) -> String? {
+        if providerName == ProviderPreset.apple { return nil }
         if providerName == ProviderPreset.openCodeGo, reasoning == nil || reasoning == "none" {
             return "low"
         }
@@ -132,6 +136,10 @@ extension ConfigStore {
             config.providers[draft.provider] = ProviderConfig(
                 baseURL: baseURL,
                 apiKey: apiKey)
+        case ProviderPreset.apple:
+            config.providers[ProviderPreset.apple] = ProviderConfig(
+                baseURL: ProviderPreset.appleBaseURL,
+                apiKey: nil)
         default:
             break
         }
@@ -146,7 +154,8 @@ extension ConfigStore {
             model: ProviderPreset.normalizedModelID(
                 draft.model.trimmingCharacters(in: .whitespaces),
                 providerName: draft.provider),
-            reasoning: draft.reasoning.isEmpty ? nil : draft.reasoning,
+            reasoning: draft.provider == ProviderPreset.apple || draft.reasoning.isEmpty
+                ? nil : draft.reasoning,
             copyOnSelect: draft.copyOnSelect ? true : nil,
             fallbackProvider: hasFallback ? draft.fallbackProvider : nil,
             fallbackModel: hasFallback && !draft.fallbackModel.isEmpty

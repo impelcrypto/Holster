@@ -307,6 +307,29 @@ final class ConfigWriterTests: XCTestCase {
         XCTAssertEqual(promptMode.uint16Value, 0o600)
     }
 
+    func testApplePresetGetsCanonicalBaseURLAndDropsReasoning() throws {
+        var draft = ConfigStore.CommandDraft()
+        draft.name = "Apple Grammar"
+        draft.provider = ProviderPreset.apple
+        draft.model = ProviderPreset.appleModel
+        draft.reasoning = "high"
+        draft.baseURL = "https://wrong.example/v1"
+        draft.apiKey = "sk-unused"
+        draft.promptText = "{selection}"
+        try store.saveCommand(originalName: nil, draft: draft)
+
+        let provider = try XCTUnwrap(store.config?.providers[ProviderPreset.apple])
+        XCTAssertEqual(provider.baseURL, ProviderPreset.appleBaseURL)
+        XCTAssertNil(provider.apiKey)
+        let command = try XCTUnwrap(store.command(named: "Apple Grammar"))
+        XCTAssertEqual(command.provider, ProviderPreset.apple)
+        XCTAssertEqual(command.model, ProviderPreset.appleModel)
+        XCTAssertNil(command.reasoning)
+        let yaml = try String(contentsOf: store.configFile, encoding: .utf8)
+        XCTAssertTrue(yaml.contains(ProviderPreset.appleBaseURL))
+        XCTAssertFalse(yaml.contains("sk-unused"))
+    }
+
     func testGeminiPresetGetsCanonicalBaseURL() throws {
         var draft = ConfigStore.CommandDraft()
         draft.name = "Gemini"
