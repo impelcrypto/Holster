@@ -941,11 +941,9 @@ struct CommandEditor: View {
             baseURL: baseURL, apiKey: apiKey, model: model,
             providerName: draft.provider, prompt: prompt,
             reasoningEffort: reasoning)
-        if draft.cache {
-            request.splitForCache(
-                providerName: draft.provider, template: draft.promptText,
-                selection: sample, clipboard: nil)
-        }
+        request.splitFixedPrompt(
+            providerName: draft.provider, template: draft.promptText,
+            selection: sample, clipboard: nil, cacheEnabled: draft.cache)
         testRunning = true
         testTask = Task { @MainActor in
             defer { testRunning = false }

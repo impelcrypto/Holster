@@ -21,4 +21,25 @@ final class PromptTemplateTests: XCTestCase {
         let result = PromptTemplate.render("{selection}{selection}", selection: "x")
         XCTAssertEqual(result, "xx")
     }
+
+    func testLanguagePlaceholder() {
+        let english = PromptTemplate.render("Detected: {language}", selection: "Please review the code.")
+        XCTAssertEqual(english, "Detected: English")
+        let japanese = PromptTemplate.render(
+            "Detected: {language}", selection: "明日の会議は午後3時から始まります。")
+        XCTAssertEqual(japanese, "Detected: Japanese")
+    }
+
+    func testLanguageConditional() {
+        let template = "{if language == Japanese}to English{else}to Japanese{/if}"
+        XCTAssertEqual(
+            PromptTemplate.render(template, selection: "明日の会議は午後3時から始まります。"),
+            "to English")
+        XCTAssertEqual(
+            PromptTemplate.render(template, selection: "Please review the code."),
+            "to Japanese")
+        XCTAssertEqual(
+            PromptTemplate.render("{if language == ja}ja{/if}", selection: "こんにちは、元気ですか？"),
+            "ja")
+    }
 }

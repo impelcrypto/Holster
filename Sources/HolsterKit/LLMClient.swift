@@ -45,15 +45,18 @@ public struct LLMRequest {
         providerName == ProviderPreset.apple || baseURL == ProviderPreset.appleBaseURL
     }
 
-    /// Bionic's engine can only resume its cache at a message boundary for some
-    /// models (Gemma), so the fixed part of the prompt gets its own message.
-    mutating func splitForCache(
-        providerName: String, template: String, selection: String, clipboard: String?
+    /// Apple's on-device model echoes the input when instructions share the user
+    /// message; Bionic needs the split only for prompt caching.
+    mutating func splitFixedPrompt(
+        providerName: String, template: String, selection: String, clipboard: String?,
+        cacheEnabled: Bool
     ) {
-        guard providerName == ProviderPreset.bionic,
+        let isApple = isAppleFoundationModel || providerName == ProviderPreset.apple
+        let isBionicCache = providerName == ProviderPreset.bionic && cacheEnabled
+        guard isApple || isBionicCache,
               let parts = PromptTemplate.split(template) else { return }
-        system = parts.fixed
-        announcesInput = true
+        system = PromptTemplate.render(parts.fixed, selection: selection, clipboard: clipboard)
+        announcesInput = isBionicCache
         prompt = PromptTemplate.render(parts.rest, selection: selection, clipboard: clipboard)
     }
 }

@@ -281,15 +281,14 @@ extension Config {
             for: command,
             prompt: PromptTemplate.render(template, selection: selection, clipboard: clipboard),
             stream: stream)
-        if command.wantsCache {
-            requests.primary.splitForCache(
-                providerName: try resolveProvider(for: command).name,
-                template: template, selection: selection, clipboard: clipboard)
-            if let name = command.fallbackProvider {
-                requests.fallback?.splitForCache(
-                    providerName: name,
-                    template: template, selection: selection, clipboard: clipboard)
-            }
+        requests.primary.splitFixedPrompt(
+            providerName: try resolveProvider(for: command).name,
+            template: template, selection: selection, clipboard: clipboard,
+            cacheEnabled: command.wantsCache)
+        if let name = command.fallbackProvider {
+            requests.fallback?.splitFixedPrompt(
+                providerName: name, template: template, selection: selection,
+                clipboard: clipboard, cacheEnabled: command.wantsCache)
         }
         return requests
     }

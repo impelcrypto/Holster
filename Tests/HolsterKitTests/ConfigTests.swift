@@ -40,7 +40,26 @@ final class ConfigTests: XCTestCase {
             try requests("bionic", "cliproxy", "No placeholder").primary.prompt, "No placeholder")
     }
 
-    func testAppleRequestsMarkProviderAndDoNotSplitPrompt() throws {
+    func testAppleRequestsSplitPromptIntoInstructions() throws {
+        let config = Config(
+            providers: [
+                ProviderPreset.apple: ProviderConfig(baseURL: ProviderPreset.appleBaseURL),
+            ],
+            commands: [])
+        let command = CommandConfig(
+            name: "Grammar", prompt: "grammar.md", provider: ProviderPreset.apple,
+            model: ProviderPreset.appleModel, reasoning: "high", cache: false)
+        let request = try config.makeRequests(
+            for: command, template: "Fix:\n{selection}", selection: "hi", clipboard: nil).primary
+        XCTAssertTrue(request.isAppleFoundationModel)
+        XCTAssertEqual(request.providerName, ProviderPreset.apple)
+        XCTAssertEqual(request.system, "Fix:\n")
+        XCTAssertEqual(request.prompt, "hi")
+        XCTAssertFalse(request.announcesInput)
+        XCTAssertNil(request.reasoningEffort)
+    }
+
+    func testAppleRequestsRenderConditionalInstructions() throws {
         let config = Config(
             providers: [
                 ProviderPreset.apple: ProviderConfig(baseURL: ProviderPreset.appleBaseURL),
@@ -48,14 +67,12 @@ final class ConfigTests: XCTestCase {
             commands: [])
         let request = try config.makeRequests(
             for: CommandConfig(
-                name: "Grammar", prompt: "grammar.md", provider: ProviderPreset.apple,
-                model: ProviderPreset.appleModel, reasoning: "high"),
-            template: "Fix:\n{selection}", selection: "hi", clipboard: nil).primary
-        XCTAssertTrue(request.isAppleFoundationModel)
-        XCTAssertEqual(request.providerName, ProviderPreset.apple)
-        XCTAssertNil(request.system)
-        XCTAssertEqual(request.prompt, "Fix:\nhi")
-        XCTAssertNil(request.reasoningEffort)
+                name: "Translator", prompt: "translator.md", provider: ProviderPreset.apple,
+                model: ProviderPreset.appleModel),
+            template: "{if language == Japanese}to English{else}to Japanese{/if}\n{selection}",
+            selection: "Please review the code.", clipboard: nil).primary
+        XCTAssertEqual(request.system, "to Japanese\n")
+        XCTAssertEqual(request.prompt, "Please review the code.")
     }
 
     func testBionicCacheOffKeepsSingleMessage() throws {

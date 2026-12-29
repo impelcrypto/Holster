@@ -258,8 +258,11 @@ commands:
     fallback_model: qwen3:8b    # omit to reuse the primary model
 ```
 
-Prompt files take two placeholders: `{selection}` for the captured selection and
-`{clipboard}` for the current clipboard contents.
+Prompt files take `{selection}` for the captured selection and `{clipboard}` for
+the current clipboard contents. `{language}` resolves to the selection's detected
+language (`Japanese`, `English`, …), and `{if language == Japanese}…{else}…{/if}`
+keeps one branch. Branching in the template matters for small on-device models,
+which lose accuracy on if/else instructions left for them to interpret.
 
 ### API keys
 
@@ -326,6 +329,9 @@ never leak between configs.
   voices sound flat next to Edge's; Premium ones are a free download, and
   [Apple's instructions](https://support.apple.com/guide/mac-help/mchlp2290/mac)
   cover it. An uninstalled voice falls back to the default en-US one.
+- The on-device Apple model loses accuracy on if/else instructions left for it
+  to interpret. Branch in the prompt template with `{if language == …}` so the
+  model receives one concrete instruction.
 - A result window that is already open keeps the old theme until the next run.
 
 ## Contributing
